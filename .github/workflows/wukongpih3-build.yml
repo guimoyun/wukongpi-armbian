@@ -25,6 +25,8 @@ jobs:
           test "$(find userpatches/config/boards -maxdepth 1 -type f | wc -l)" -eq 1
           test -f userpatches/config/boards/wukongpih3.csc
           ! find userpatches/config/boards -maxdepth 1 -type f ! -name wukongpih3.csc | grep .
+          test -f vendor/armbian-build-91816c9.tar.xz
+          sha256sum --check vendor/armbian-build-91816c9.tar.xz.sha256
           bash -n build-wukongpih3.sh
           bash -n userpatches/customize-image.sh
 

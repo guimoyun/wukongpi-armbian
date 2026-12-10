@@ -10,23 +10,40 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ARMBIAN_BUILD_DIR="${ROOT_DIR}/.build/armbian-build"
 ARMBIAN_BUILD_URL="https://github.com/armbian/build.git"
 ARMBIAN_BUILD_COMMIT="91816c9884c363748a648c9d5695afb26e9f7c49"
+ARMBIAN_BUILD_ARCHIVE="${ROOT_DIR}/vendor/armbian-build-91816c9.tar.xz"
+ARMBIAN_BUILD_CHECKSUM="${ARMBIAN_BUILD_ARCHIVE}.sha256"
 
 mkdir -p "${ROOT_DIR}/.build" "${ROOT_DIR}/output"
 
-if [[ ! -d "${ARMBIAN_BUILD_DIR}/.git" ]]; then
-	git clone --filter=blob:none --no-checkout "${ARMBIAN_BUILD_URL}" "${ARMBIAN_BUILD_DIR}"
-fi
-
-remote_url="$(git -C "${ARMBIAN_BUILD_DIR}" remote get-url origin)"
-if [[ "${remote_url%/}" != "${ARMBIAN_BUILD_URL%.git}" && "${remote_url%/}" != "${ARMBIAN_BUILD_URL%/}" ]]; then
-	printf '构建目录的 origin 不是官方 Armbian 仓库：%s\n' "${remote_url}" >&2
+if [[ -d "${ARMBIAN_BUILD_DIR}/.git" && "$(git -C "${ARMBIAN_BUILD_DIR}" config --get wukongpi.upstream-commit || true)" == "${ARMBIAN_BUILD_COMMIT}" ]]; then
+	git -C "${ARMBIAN_BUILD_DIR}" reset --hard HEAD
+elif [[ -d "${ARMBIAN_BUILD_DIR}/.git" ]] && git -C "${ARMBIAN_BUILD_DIR}" cat-file -e "${ARMBIAN_BUILD_COMMIT}^{commit}" 2>/dev/null; then
+	git -C "${ARMBIAN_BUILD_DIR}" checkout --force --detach "${ARMBIAN_BUILD_COMMIT}"
+elif [[ ! -e "${ARMBIAN_BUILD_DIR}" ]]; then
+	if ! (cd "${ROOT_DIR}" && sha256sum --check --status "${ARMBIAN_BUILD_CHECKSUM}"); then
+		printf 'Armbian 源码包校验失败：%s\n' "${ARMBIAN_BUILD_ARCHIVE}" >&2
+		exit 1
+	fi
+	ARMBIAN_STAGE_DIR="${ROOT_DIR}/.build/armbian-build-stage-$$"
+	mkdir -p "${ARMBIAN_STAGE_DIR}"
+	tar -xJf "${ARMBIAN_BUILD_ARCHIVE}" -C "${ARMBIAN_STAGE_DIR}"
+	git -C "${ARMBIAN_STAGE_DIR}" init --quiet
+	git -C "${ARMBIAN_STAGE_DIR}" config user.name "WukongPi build snapshot"
+	git -C "${ARMBIAN_STAGE_DIR}" config user.email "wukongpi-build@localhost"
+	git -C "${ARMBIAN_STAGE_DIR}" config wukongpi.upstream-commit "${ARMBIAN_BUILD_COMMIT}"
+	git -C "${ARMBIAN_STAGE_DIR}" add --force --all
+	git -C "${ARMBIAN_STAGE_DIR}" commit --quiet -m "Armbian source snapshot ${ARMBIAN_BUILD_COMMIT}"
+	git -C "${ARMBIAN_STAGE_DIR}" remote add origin "${ARMBIAN_BUILD_URL}"
+	mv "${ARMBIAN_STAGE_DIR}" "${ARMBIAN_BUILD_DIR}"
+else
+	printf '构建目录不是已识别的固定版本。请备份后移走：%s\n' "${ARMBIAN_BUILD_DIR}" >&2
 	exit 1
 fi
 
-git -C "${ARMBIAN_BUILD_DIR}" fetch --depth=1 origin "${ARMBIAN_BUILD_COMMIT}"
-git -C "${ARMBIAN_BUILD_DIR}" checkout --force --detach "${ARMBIAN_BUILD_COMMIT}"
-# Keep only one selectable board in the downloaded framework.
+# Keep only one selectable board in the vendored framework.
 find "${ARMBIAN_BUILD_DIR}/config/boards" -maxdepth 1 -type f -delete
+git -C "${ARMBIAN_BUILD_DIR}" clean -fdx -- userpatches
+mkdir -p "${ARMBIAN_BUILD_DIR}/userpatches"
 cp -a "${ROOT_DIR}/userpatches/." "${ARMBIAN_BUILD_DIR}/userpatches/"
 
 printf 'Armbian commit: %s\n' "${ARMBIAN_BUILD_COMMIT}"
@@ -35,7 +52,10 @@ printf 'Board: wukongpih3 (Allwinner H3, XR819)\n'
 unset BOARD BRANCH
 (
 	cd "${ARMBIAN_BUILD_DIR}"
-	EXPERT=yes ./compile.sh build \
+	EXPERT=yes \
+	BUILD_REPOSITORY_URL="${ARMBIAN_BUILD_URL}" \
+	BUILD_REPOSITORY_COMMIT="${ARMBIAN_BUILD_COMMIT}" \
+	./compile.sh build \
 		BOARD=wukongpih3 \
 		BRANCH=current \
 		BUILD_DESKTOP=no \
