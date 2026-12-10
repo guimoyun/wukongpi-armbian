@@ -1,0 +1,5 @@
+/.build/
+/output/
+*.img
+*.img.xz
+*.deb
