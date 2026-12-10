@@ -1,0 +1,61 @@
+name: WukongPi H3 Zero image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wukongpih3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the single board target
+        run: |
+          test "$(find userpatches/config/boards -maxdepth 1 -type f | wc -l)" -eq 1
+          test -f userpatches/config/boards/wukongpih3.csc
+          ! find userpatches/config/boards -maxdepth 1 -type f ! -name wukongpih3.csc | grep .
+          bash -n build-wukongpih3.sh
+          bash -n userpatches/customize-image.sh
+
+  image:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: scope-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/share/swift /usr/local/share/powershell || true
+          sudo apt-get clean || true
+          df -h /
+      - name: Register QEMU for the ARM root filesystem
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - name: Build the WukongPi H3 image
+        run: ./build-wukongpih3.sh
+      - name: Compress and checksum image
+        run: |
+          cd .build/armbian-build/output/images
+          xz -T0 -6 -k *.img
+          sha256sum *.img.xz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wukongpih3-bookworm-current
+          path: |
+            .build/armbian-build/output/images/*.img.xz
+            .build/armbian-build/output/images/SHA256SUMS
+            output/wukongpih3-build.log
+          if-no-files-found: error
