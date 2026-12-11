@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-if (($# != 0)); then
-	printf '此脚本不接受参数；它只构建悟空派 H3 Zero。\n' >&2
+if (($# > 1)); then
+	printf '用法：%s [bookworm|trixie]\n' "${BASH_SOURCE[0]}" >&2
 	exit 2
 fi
+
+RELEASE="${1:-bookworm}"
+case "${RELEASE}" in
+	bookworm | trixie) ;;
+	*)
+		printf '不支持的 Debian 版本：%s（可选 bookworm 或 trixie）\n' "${RELEASE}" >&2
+		exit 2
+		;;
+esac
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ARMBIAN_BUILD_DIR="${ROOT_DIR}/.build/armbian-build"
@@ -13,6 +22,7 @@ ARMBIAN_BUILD_COMMIT="91816c9884c363748a648c9d5695afb26e9f7c49"
 ARMBIAN_BUILD_ARCHIVE="${ROOT_DIR}/vendor/armbian-build-91816c9.tar.xz"
 ARMBIAN_BUILD_CHECKSUM="${ARMBIAN_BUILD_ARCHIVE}.sha256"
 
+BUILD_LOG="${ROOT_DIR}/output/wukongpih3-${RELEASE}-build.log"
 mkdir -p "${ROOT_DIR}/.build" "${ROOT_DIR}/output"
 
 if [[ -d "${ARMBIAN_BUILD_DIR}/.git" && "$(git -C "${ARMBIAN_BUILD_DIR}" config --get wukongpi.upstream-commit || true)" == "${ARMBIAN_BUILD_COMMIT}" ]]; then
@@ -48,6 +58,7 @@ cp -a "${ROOT_DIR}/userpatches/." "${ARMBIAN_BUILD_DIR}/userpatches/"
 
 printf 'Armbian commit: %s\n' "${ARMBIAN_BUILD_COMMIT}"
 printf 'Board: wukongpih3 (Allwinner H3, XR819)\n'
+printf 'Debian release: %s\n' "${RELEASE}"
 
 unset BOARD BRANCH
 (
@@ -62,18 +73,18 @@ unset BOARD BRANCH
 		BUILD_MINIMAL=yes \
 		KERNEL_CONFIGURE=no \
 		NO_QUESTIONS=yes \
-		RELEASE=bookworm \
+		RELEASE="${RELEASE}" \
 		KERNEL_GIT=shallow \
 		INSTALL_ARMBIAN_FIRMWARE=no \
 		KERNELBRANCH=commit:18432203ad73e7a43af5a25973d8c8f0746a8121 \
 		KERNELSOURCE=https://github.com/armbian/linux.git
-) 2>&1 | tee "${ROOT_DIR}/output/wukongpih3-build.log"
+) 2>&1 | tee "${BUILD_LOG}"
 
-mapfile -t images < <(find "${ARMBIAN_BUILD_DIR}/output/images" -maxdepth 1 -type f -name '*Wukongpih3*.img' -printf '%T@ %p\n' | sort -nr | cut -d' ' -f2-)
+mapfile -t images < <(find "${ARMBIAN_BUILD_DIR}/output/images" -maxdepth 1 -type f -name "*Wukongpih3*_${RELEASE}_current_*.img" -printf '%T@ %p\n' | sort -nr | cut -d' ' -f2-)
 if ((${#images[@]} == 0)); then
 	printf '没有生成悟空派 H3 镜像。请检查构建日志。\n' >&2
 	exit 1
 fi
 
-sha256sum "${images[0]}" | tee -a "${ROOT_DIR}/output/wukongpih3-build.log"
+sha256sum "${images[0]}" | tee -a "${BUILD_LOG}"
 printf '镜像：%s\n' "${images[0]}"

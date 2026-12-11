@@ -7,6 +7,15 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Debian target release
+        type: choice
+        options:
+          - bookworm
+          - trixie
+        default: bookworm
+        required: true
 
 permissions:
   contents: read
@@ -47,7 +56,7 @@ jobs:
         with:
           platforms: arm
       - name: Build the WukongPi H3 image
-        run: ./build-wukongpih3.sh
+        run: ./build-wukongpih3.sh "${{ inputs.release || 'bookworm' }}"
       - name: Compress and checksum image
         run: |
           cd .build/armbian-build/output/images
@@ -55,9 +64,9 @@ jobs:
           sha256sum *.img.xz > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: wukongpih3-bookworm-current
+          name: wukongpih3-${{ inputs.release || 'bookworm' }}-current
           path: |
             .build/armbian-build/output/images/*.img.xz
             .build/armbian-build/output/images/SHA256SUMS
-            output/wukongpih3-build.log
+            output/wukongpih3-*-build.log
           if-no-files-found: error
