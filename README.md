@@ -18,7 +18,7 @@ cd wukongpi-armbian
 ./build-wukongpih3.sh trixie
 ```
 
-两个版本都使用悟空派专用的 `wukongpih3` 板型和同一套 H3/XR819 配置。脚本只允许 `bookworm` 和 `trixie` 两个发行版参数；不要改成 Orange Pi Zero 的板型来构建悟空派。Debian 12 镜像已在实体板验证，Debian 13 支持 Armbian 快照但需要首次构建后再做实体板启动与外设验证。
+两个版本都使用悟空派专用的 `wukongpih3` 板型和同一套 H3/XR819 配置。脚本只允许 `bookworm` 和 `trixie` 两个发行版参数；不要改成 Orange Pi Zero 的板型来构建悟空派。Debian 12 镜像已在实体板验证，Debian 13 Trixie 已完成镜像构建及启动文件、设备树、XR819 驱动和固件检查，尚待实体板启动与外设验证。下载见 [Debian 13 预发布](https://github.com/guimoyun/wukongpi-armbian/releases/tag/v1.1.0-trixie)。
 
 成功后，未压缩镜像在 `.build/armbian-build/output/images/`；Bookworm 和 Trixie 分别记录在 `output/wukongpih3-bookworm-build.log`、`output/wukongpih3-trixie-build.log`。已发布镜像和校验文件见 [GitHub Releases](https://github.com/guimoyun/wukongpi-armbian/releases)。
 
